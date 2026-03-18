@@ -1,0 +1,60 @@
+name: Build TalosAgent IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4.2.2
+
+    - name: Select latest Xcode
+      run: |
+        sudo xcode-select -s $(ls -d /Applications/Xcode*.app | sort -V | tail -1)/Contents/Developer
+        xcodebuild -version
+
+    - name: Install xcodegen
+      run: brew install xcodegen
+
+    - name: Generate Xcode project from project.yml
+      run: xcodegen generate
+
+    - name: Show generated project
+      run: xcodebuild -project TalosAgent.xcodeproj -list
+
+    - name: Build app
+      run: |
+        xcodebuild \
+          -project TalosAgent.xcodeproj \
+          -scheme TalosAgent \
+          -configuration Release \
+          -sdk iphoneos \
+          -destination "generic/platform=iOS" \
+          CODE_SIGNING_ALLOWED=NO \
+          CODE_SIGN_IDENTITY="" \
+          CODE_SIGNING_REQUIRED=NO \
+          AD_HOC_CODE_SIGNING_ALLOWED=YES \
+          CONFIGURATION_BUILD_DIR="${PWD}/build" \
+          build
+
+    - name: Package IPA
+      run: |
+        mkdir -p Payload
+        cp -r build/TalosAgent.app Payload/
+        zip -r TalosAgent_unsigned.ipa Payload/
+        echo "IPA size: $(du -sh TalosAgent_unsigned.ipa)"
+
+    - name: Upload IPA
+      uses: actions/upload-artifact@v4.6.2
+      with:
+        name: TalosAgent-IPA
+        path: TalosAgent_unsigned.ipa
+        retention-days: 30
